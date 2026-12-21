@@ -1,0 +1,107 @@
+import module from './app.wasm'
+
+const encoder = new TextEncoder()
+const decoder = new TextDecoder('utf-8', { ignoreBOM: true })
+const limit = 4 * 1024 * 1024
+
+// Enforce the limit even when Content-Length is absent or incorrect.
+async function bodyBytes(message) {
+  if (!message.body) return new Uint8Array()
+  const chunks = []
+  let size = 0
+  for await (const chunk of message.body) {
+    size += chunk.length
+    if (size > limit) throw new RangeError('Body exceeds 4 MiB')
+    chunks.push(chunk)
+  }
+  if (chunks.length === 1) return chunks[0]
+  const bytes = new Uint8Array(size)
+  let offset = 0
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset)
+    offset += chunk.length
+  }
+  return bytes
+}
+
+function run(fields, env) {
+  const headers = new Headers()
+  const bytes = (ptr, len) => new Uint8Array(wasm.memory.buffer, ptr, len)
+  const text = (ptr, len) => decoder.decode(bytes(ptr, len))
+  let result, pending
+  const wasm = new WebAssembly.Instance(module, {
+    workers: {
+      // Size query, followed immediately by a copy into V-owned memory.
+      read(ptr, len, index, dest) {
+        if (dest) {
+          bytes(dest, pending.length).set(pending)
+          pending = null
+          return 0
+        }
+        const key = text(ptr, len)
+        const value = key.startsWith('env.') ? env[key.slice(4)] : fields[key]
+        const item = Array.isArray(value) ? value[index] : value
+        pending = typeof item === 'string' ? encoder.encode(item) : item
+        return pending instanceof Uint8Array ? pending.length : -1
+      },
+      header(target, k, kl, v, vl) {
+        headers.set(text(k, kl), text(v, vl))
+      },
+      respond(status, ptr, len) {
+        const empty = fields.method === 'HEAD' || [204, 205, 304].includes(status)
+        result = new Response(empty ? null : bytes(ptr, len), { status, headers })
+      }
+    },
+    env: {
+      emscripten_notify_memory_growth() {},
+      __syscall_getcwd: () => -52 // ENOSYS
+    },
+    wasi_snapshot_preview1: {
+      proc_exit(code) { throw new Error('V exited with code ' + code) },
+      environ_sizes_get(count, size) {
+        const words = new Uint32Array(wasm.memory.buffer)
+        words[count / 4] = words[size / 4] = 0
+        return 0
+      },
+      environ_get: () => 0,
+      clock_time_get(id, precision, ptr) {
+        new DataView(wasm.memory.buffer).setBigUint64(ptr, BigInt(Date.now()) * 1000000n, true)
+        return 0
+      },
+      fd_seek: () => 8,
+      fd_close: () => 8,
+      fd_write(fd, ptr, count, written) {
+        const words = new Uint32Array(wasm.memory.buffer)
+        let n = 0
+        let line = ''
+        for (let i = ptr / 4; i < ptr / 4 + count * 2; i += 2) {
+          line += text(words[i], words[i + 1])
+          n += words[i + 1]
+        }
+        words[written / 4] = n
+        console.log(line)
+        return 0
+      }
+    }
+  }).exports
+  wasm._initialize()
+  wasm.wv_main(0, 0)
+  return result
+}
+
+async function http(request, env) {
+  const url = new URL(request.url)
+  let body
+  try {
+    body = await bodyBytes(request)
+  } catch (error) {
+    if (error instanceof RangeError) return new Response(error.message, { status: 413 })
+    throw error
+  }
+  return run({
+    method: request.method, url: request.url, path: url.pathname, body,
+    headers: [...request.headers].flat(), query: [...url.searchParams].flat()
+  }, env)
+}
+
+export default { fetch: http }
