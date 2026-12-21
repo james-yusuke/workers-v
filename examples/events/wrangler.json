@@ -1,0 +1,17 @@
+{
+  "name": "workers-v-events",
+  "main": "dist/worker.mjs",
+  "compatibility_date": "2026-12-01",
+  "build": {
+    "command": "npm run build -- examples/events examples/events/dist",
+    "watch_dir": ["main.v", "../../workers", "../../runtime"]
+  },
+  "kv_namespaces": [{ "binding": "LOG", "id": "local-log" }],
+  "durable_objects": { "bindings": [{ "name": "COUNTERS", "class_name": "VObject" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["VObject"] }],
+  "queues": {
+    "producers": [{ "binding": "JOBS", "queue": "jobs" }],
+    "consumers": [{ "queue": "jobs", "max_batch_size": 1, "max_batch_timeout": 1 }]
+  },
+  "triggers": { "crons": ["*/5 * * * *"] }
+}

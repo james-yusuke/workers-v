@@ -1,0 +1,42 @@
+name: CI
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/checkout@v7
+        with:
+          repository: vlang/v
+          ref: 28583df58613b7de7a5f7c0b46eea0259d504478
+          path: .tools/v
+      - uses: actions/checkout@v7
+        with:
+          repository: vlang/vc
+          ref: 84ab30107889418ef63275a7042814f7bb54a495
+          path: .tools/v/vc
+      - name: Build V
+        run: |
+          make -C .tools/v fresh_tcc
+          make -C .tools/v local=1
+          echo "$PWD/.tools/v" >> "$GITHUB_PATH"
+      - run: v fmt -verify workers/*.v bench/*.v examples/*/*.v template/src/*.v
+      - run: npm ci
+      - run: npm run setup
+      - run: npm test
+      - run: npm run check
+      - run: npm run compare
+      - name: Validate example bundles without publishing
+        run: |
+          for example in http bindings events; do
+            npm run check -- --config "examples/$example/wrangler.json"
+          done
