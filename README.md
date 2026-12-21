@@ -16,6 +16,10 @@ fn main() {
 
 **Experimental.** The examples and tests use Wrangler's local runtime. See the [API guide](docs/api.md) for supported operations and limits, and the [design notes](docs/design.md) for the compiler comparison and measurements.
 
+## Choosing a build mode
+
+The default build optimizes bundle size. Use `node workers/scripts/build.mjs src --speed` for an application that favors throughput. This flag enables `-O3` and a small pool of cleared Wasm memories. Each event still gets a fresh instance. Compare your workload in both modes, including the resulting bundle size. See [runtime details](docs/design.md#speed-mode).
+
 ## Install with VPM
 
 Use macOS or Linux, Git, Node.js 24 with npm, and [V](https://github.com/vlang/v) on PATH. The tested V 0.5.3 revisions are `28583df` and `e8909ac`. CI pins the [compiler source](https://github.com/vlang/v/commit/28583df58613b7de7a5f7c0b46eea0259d504478) and its bootstrap snapshot.

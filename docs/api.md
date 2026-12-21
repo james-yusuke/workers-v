@@ -147,6 +147,29 @@ fn tick(event workers.ScheduledEvent) ! {
 }
 ```
 
+## Text bindings and D1 projections
+
+- `db.all_json(query, params) !string` returns the rows as a JSON array. Select an explicit list of public columns when passing this directly into an HTTP response.
+- `db.first_text(query, params, column) !string` returns a string column from the first row, preserving empty strings. A missing row or null value returns an error with code 404.
+- `workers.invoke(binding, operation, data, meta) !string` calls a text adapter supplied by the JavaScript entry point. The adapter receives `(operation, data, meta)` as UTF-8 strings. It may return a string or a promise for a string. A thrown exception or any other return type produces a V error. Keep binding names under application control.
+
+An application can add its own adapter without editing generated files. For instance, put this entry point alongside the generated `dist/` folder and use `workers.invoke('TOOLS', 'upper', value, '')!` in V.
+
+```js
+import app from './dist/worker.mjs'
+export default {
+  fetch(request, env, ctx) {
+    return app.fetch(request, {
+      ...env,
+      TOOLS(operation, data) {
+        if (operation === 'upper') return data.toUpperCase()
+        throw Error('Unknown operation')
+      }
+    }, ctx)
+  }
+}
+```
+
 ## Execution limits
 
 HTTP request bodies, subrequest responses, KV reads and R2 reads are buffered up to 4 MiB each. An oversized incoming HTTP body returns 413. Oversized reads return errors. The runtime limits each Wasm memory to 32 MiB, including a 128 KiB C stack. Event allocations live until the instance is released. Keep JSON, D1 results and loops bounded. Exhausting memory or a stack can trap. The runtime has no general filesystem, threads, sockets or process environment. Use the Workers bindings for I/O.

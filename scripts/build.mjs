@@ -5,8 +5,12 @@ import { delimiter, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
-const app = resolve(process.argv[2] ?? 'examples/hello')
-const out = resolve(process.argv[3] ?? 'dist')
+const speed = process.argv.includes('--speed')
+const [source, dest] = process.argv.slice(2).filter(arg => arg !== '--speed')
+const app = resolve(source ?? 'examples/hello')
+const out = resolve(dest ?? 'dist')
+const optimize = speed ? '-O3' : '-Oz'
+const pages = speed ? 8 : 0
 const sdk = '.tools/emsdk/upstream/emscripten'
 const local = [resolve(sdk), join(root, sdk)].find(dir => existsSync(join(dir, 'emcc')))
 if (local) process.env.PATH = local + delimiter + process.env.PATH
@@ -28,10 +32,12 @@ function compile(tmp, wasm) {
     '-os', 'wasm32_emscripten', '-path', root + '|@vlib|@vmodules', '-o', c, app])
   // Some V runtimes treat the first 64 KiB as invalid pointers. Put literals
   // above the stack, with no extra padding, and trap on stack underflow.
-  run('emcc', ['-Wl,--stack-first', '-Oz', '-flto', '-w', '-include', join(root, 'runtime/abi.h'),
+  run('emcc', ['-Wl,--stack-first', optimize, '-flto', '-w', '-include', join(root, 'runtime/abi.h'),
     '-Dmain=wv_main', '--no-entry', '-sEXPORTED_FUNCTIONS=_wv_main',
     '-sFILESYSTEM=0', '-sMALLOC=emmalloc', '-sALLOW_MEMORY_GROWTH=1',
-    '-sINITIAL_HEAP=65536', '-sSTACK_SIZE=131072', '-sMAXIMUM_MEMORY=33554432',
+    ...(speed
+      ? ['-sIMPORTED_MEMORY=1', '-Wl,--export-memory', '-sINITIAL_MEMORY=' + pages * 65536]
+      : ['-sINITIAL_HEAP=65536']), '-sSTACK_SIZE=131072', '-sMAXIMUM_MEMORY=33554432',
     '-o', wasm, c])
 }
 
@@ -43,7 +49,7 @@ function bundle(wasm) {
   const binaryen = run('em-config', ['BINARYEN_ROOT'], true).trim()
   const passes = asyncIO ? ['--asyncify', '--pass-arg=asyncify-imports@workers.call'] : []
   run(resolve(binaryen, 'bin/wasm-opt'), [wasm, '--enable-bulk-memory',
-    '--enable-nontrapping-float-to-int', '--enable-sign-ext', ...passes, '-Oz',
+    '--enable-nontrapping-float-to-int', '--enable-sign-ext', ...passes, optimize,
     '--strip-debug', '--strip-producers', '-o', wasm])
 
   mkdirSync(out, { recursive: true })
@@ -58,7 +64,7 @@ function bundle(wasm) {
       rmSync(join(out, file), { force: true })
     }
   }
-  entry += `const app = createWorker(${asyncIO ? 'bindings' : 'null'}, ${events ? 'events' : 'null'})\n`
+  entry += `const app = createWorker(${asyncIO ? 'bindings' : 'null'}, ${events ? 'events' : 'null'}, ${pages})\n`
   entry += 'export default app.worker\n'
   if (events) entry += 'export const VObject = app.VObject\n'
   copyFileSync(wasm, join(out, 'app.wasm'))

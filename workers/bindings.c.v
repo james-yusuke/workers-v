@@ -80,7 +80,24 @@ pub fn (db Database) run(query string, params []json2.Any) !int {
 	return call('d1.run', db.binding, query, json2.encode(params), '')
 }
 
-pub fn (db Database) all[T](query string, params []json2.Any) ![]T {
+// first_text returns the projected text column directly. A missing value has code 404.
+pub fn (db Database) first_text(query string, params []json2.Any, column string) !string {
+	call('d1.first_text', db.binding, query, json2.encode(params), column)!
+	return read('result')
+}
+
+// all_json avoids a second JSON decode/encode for already projected rows.
+pub fn (db Database) all_json(query string, params []json2.Any) !string {
 	call('d1.all', db.binding, query, json2.encode(params), '')!
-	return json2.decode[[]T](read('result'))
+	return read('result')
+}
+
+pub fn (db Database) all[T](query string, params []json2.Any) ![]T {
+	return json2.decode[[]T](db.all_json(query, params)!)
+}
+
+// invoke calls a named text adapter explicitly supplied in the JS host environment.
+pub fn invoke(binding string, operation string, data string, meta string) !string {
+	call('invoke', binding, operation, data, meta)!
+	return read('result')
 }

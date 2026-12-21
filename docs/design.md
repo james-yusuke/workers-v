@@ -49,3 +49,9 @@ On macOS, building the pinned V revision from its matching vc snapshot required 
 The timing measures 101 calls to `new WebAssembly.Instance` per precompiled module in Node. It excludes module compilation, application initialization, request handling and network latency. It does not measure a Cloudflare production cold start. Initial linear memory excludes host allocations, later growth and the JavaScript heap. Wrangler 4.176.0 reported 23.60 KiB gzipped for the complete Hello dry-run bundle.
 
 Each event can grow to 32 MiB of Wasm memory. With GC disabled, repeated allocation within one event can reach that cap. Fresh instances isolate concurrent requests, release event allocations together and avoid retaining secrets across invocations. Buffering trades streaming support for a simple V API. See [execution limits](api.md#execution-limits).
+
+## Speed mode
+
+`--speed` selects `-O3` for both Emscripten and Binaryen. The runtime imports a 512 KiB memory into a fresh Wasm instance for each event. That size must accommodate the stack, static data and initial heap. A module with larger static data can use the default build.
+
+Overlapping events have independent instances, memories, tables, globals and Asyncify stacks. Only successful events whose linear memory did not grow can return memory to the pool. The runtime owns the response bytes before returning the memory, clears every byte, and keeps at most four idle memories per worker (2 MiB). It discards memory after traps, and also discards grown memories. The usual 32 MiB per-event ceiling applies. This mode trades build time, bundle size and idle memory for fewer memory allocations and more compiler optimizations.

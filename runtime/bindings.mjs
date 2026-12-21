@@ -7,6 +7,13 @@ export function bindings({ fields, env, bytes, text, bodyBytes }) {
     const binding = env[name]
     fields.result = undefined
     switch (op) {
+      case 'invoke': {
+        if (!Object.hasOwn(env, name) || typeof binding !== 'function') throw new Error('Missing host function')
+        const value = await binding(key, decoder.decode(data), meta)
+        if (typeof value !== 'string') throw new Error('Expected a string from host function')
+        fields.result = value
+        return 0
+      }
       case 'object':
       case 'fetch': {
         const [method, object] = op === 'object' ? JSON.parse(meta) : [meta]
@@ -55,11 +62,22 @@ export function bindings({ fields, env, bytes, text, bodyBytes }) {
         fields.result = await bodyBytes(op === 'kv.get' ? { body: item } : item)
         return 0
       }
+      case 'd1.first_text':
       case 'd1.run':
       case 'd1.all': {
         const params = JSON.parse(decoder.decode(data))
         let stmt = binding.prepare(key)
         if (params.length) stmt = stmt.bind(...params)
+        if (op === 'd1.first_text') {
+          const value = await stmt.first(meta)
+          if (value === null) {
+            fields.result = 'No text value'
+            return -404
+          }
+          if (typeof value !== 'string') throw new Error('Expected a D1 text column')
+          fields.result = value
+          return 0
+        }
         if (op === 'd1.run') return (await stmt.run()).meta.changes
         fields.result = JSON.stringify((await stmt.all()).results)
         return 0

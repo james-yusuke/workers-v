@@ -24,7 +24,22 @@ async function bodyBytes(message) {
   return bytes
 }
 
-async function run(fields, env, bindings) {
+// An instance is always event-local, including the table, globals and Asyncify state.
+// Retain up to four cleared initial memories. Never reuse a grown or failed one.
+function memoryPool(pages) {
+  const idle = []
+  return {
+    acquire: () => idle.pop() ?? new WebAssembly.Memory({ initial: pages, maximum: 512 }),
+    release(memory) {
+      if (memory.buffer.byteLength !== pages * 65536 || idle.length >= 4) return
+      new Uint8Array(memory.buffer).fill(0)
+      idle.push(memory)
+    }
+  }
+}
+
+async function run(fields, env, bindings, pool) {
+  const memory = pool?.acquire()
   const headers = new Headers()
   const bytes = (ptr, len) => new Uint8Array(wasm.memory.buffer, ptr, len)
   const text = (ptr, len) => decoder.decode(bytes(ptr, len))
@@ -69,10 +84,13 @@ async function run(fields, env, bindings) {
           return
         }
         const empty = fields.method === 'HEAD' || [204, 205, 304].includes(status)
-        result = new Response(empty ? null : bytes(ptr, len), { status, headers })
+        // Do not expose a pooled buffer to a response that can outlive the event.
+        const body = empty ? null : bytes(ptr, len)
+        result = new Response(memory && body ? body.slice() : body, { status, headers })
       }
     },
     env: {
+      memory,
       emscripten_notify_memory_growth() {},
       __syscall_getcwd: () => -52 // ENOSYS
     },
@@ -108,10 +126,17 @@ async function run(fields, env, bindings) {
   if (io) await io.execute(wasm)
   else wasm.wv_main(0, 0)
   if (!handled && !result) throw new Error('No V handler for ' + fields.event)
+  pool?.release(memory)
   return result
 }
 
-async function http(request, env, bindings, storage) {
+function pairs(entries) {
+  const flat = []
+  for (const [key, value] of entries) flat.push(key, value)
+  return flat
+}
+
+async function http(request, env, bindings, pool, storage) {
   const url = new URL(request.url)
   let body
   try {
@@ -123,13 +148,14 @@ async function http(request, env, bindings, storage) {
   return run({
     event: storage ? 'object' : 'fetch', storage,
     method: request.method, url: request.url, path: url.pathname, body,
-    headers: [...request.headers].flat(), query: [...url.searchParams].flat()
-  }, env, bindings)
+    headers: pairs(request.headers), query: url.search ? pairs(url.searchParams) : []
+  }, env, bindings, pool)
 }
 
-export function createWorker(bindings, events) {
-  const fetch = (req, env) => http(req, env, bindings)
+export function createWorker(bindings, events, pages = 0) {
+  const pool = pages ? memoryPool(pages) : null
+  const fetch = (req, env) => http(req, env, bindings, pool)
   if (!events) return { worker: { fetch } }
-  return events((fields, env) => run(fields, env, bindings),
-    (req, env, storage) => http(req, env, bindings, storage))
+  return events((fields, env) => run(fields, env, bindings, pool),
+    (req, env, storage) => http(req, env, bindings, pool, storage))
 }
