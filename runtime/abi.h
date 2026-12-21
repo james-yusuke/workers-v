@@ -20,3 +20,6 @@ static inline int wv_call(unsigned char *op, int ol, unsigned char *binding, int
     stack[1] = (unsigned int)(stack + 2 + 16384);
     return wv_suspend(stack, op, ol, binding, bl, key, kl, data, dl, meta, ml);
 }
+HOST(event) int wv_event(unsigned char *, int);
+HOST(fail) void wv_fail(unsigned char *, int);
+HOST(reply) void wv_reply(int, int, unsigned char *, int);

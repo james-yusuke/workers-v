@@ -28,6 +28,13 @@ if (asyncIO) {
   entry += "import { bindings } from './bindings.mjs'\n"
 }
 copyFileSync(root + '/runtime/core.mjs', out + '/core.mjs')
-entry += 'export default createWorker(' + (asyncIO ? 'bindings' : '') + ')\n'
+const events = imports.some(i => i.module === 'workers' && i.name === 'event')
+if (events) {
+  copyFileSync(root + '/runtime/events.mjs', out + '/events.mjs')
+  entry += "import { events } from './events.mjs'\n"
+}
+entry += `const app = createWorker(${asyncIO ? 'bindings' : 'null'}, ${events ? 'events' : 'null'})\n`
+entry += 'export default app.worker\n'
+if (events) entry += 'export const VObject = app.VObject\n'
 writeFileSync(out + '/worker.mjs', entry)
 console.log('Worker built:', readFileSync(path).length, 'Wasm bytes')

@@ -29,7 +29,7 @@ async function run(fields, env, bindings) {
   const bytes = (ptr, len) => new Uint8Array(wasm.memory.buffer, ptr, len)
   const text = (ptr, len) => decoder.decode(bytes(ptr, len))
   const io = bindings?.({ fields, env, bytes, text, bodyBytes })
-  let result, pending
+  let result, pending, handled
   const wasm = new WebAssembly.Instance(module, {
     workers: {
       // Size query, followed immediately by a copy into V-owned memory.
@@ -52,7 +52,20 @@ async function run(fields, env, bindings) {
       call(...args) {
         return io.call(wasm, ...args)
       },
+      event(ptr, len) {
+        if (fields.event !== text(ptr, len)) return 0
+        handled = true
+        return 1
+      },
+      fail(ptr, len) { throw new Error(text(ptr, len)) },
+      reply(binary, close, ptr, len) {
+        result = { close, data: binary && !close ? bytes(ptr, len).slice() : text(ptr, len) }
+      },
       respond(status, ptr, len) {
+        if (status === 101) {
+          result = headers
+          return
+        }
         const empty = fields.method === 'HEAD' || [204, 205, 304].includes(status)
         result = new Response(empty ? null : bytes(ptr, len), { status, headers })
       }
@@ -92,10 +105,11 @@ async function run(fields, env, bindings) {
   wasm._initialize()
   if (io) await io.execute(wasm)
   else wasm.wv_main(0, 0)
+  if (!handled && !result) throw new Error('No V handler for ' + fields.event)
   return result
 }
 
-async function http(request, env, bindings) {
+async function http(request, env, bindings, storage) {
   const url = new URL(request.url)
   let body
   try {
@@ -105,11 +119,15 @@ async function http(request, env, bindings) {
     throw error
   }
   return run({
+    event: storage ? 'object' : 'fetch', storage,
     method: request.method, url: request.url, path: url.pathname, body,
     headers: [...request.headers].flat(), query: [...url.searchParams].flat()
   }, env, bindings)
 }
 
-export function createWorker(bindings) {
-  return { fetch: (req, env) => http(req, env, bindings) }
+export function createWorker(bindings, events) {
+  const fetch = (req, env) => http(req, env, bindings)
+  if (!events) return { worker: { fetch } }
+  return events((fields, env) => run(fields, env, bindings),
+    (req, env, storage) => http(req, env, bindings, storage))
 }

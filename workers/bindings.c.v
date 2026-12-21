@@ -22,14 +22,19 @@ pub:
 }
 
 pub fn fetch(url string, options FetchOptions) !Response {
-	return send_request('fetch', '', url, options)
+	return send_request('fetch', '', url, options, '')
 }
 
-fn send_request(op string, binding string, url string, options FetchOptions) !Response {
+fn send_request(op string, binding string, url string, options FetchOptions, object_name string) !Response {
 	for key, value in options.headers {
 		C.wv_header(1, key.str, key.len, value.str, value.len)
 	}
-	code := call(op, binding, url, options.body, options.method)!
+	meta := if op == 'object' {
+		json2.encode([options.method, object_name])
+	} else {
+		options.method
+	}
+	code := call(op, binding, url, options.body, meta)!
 	return Response{
 		status:  code
 		body:    read('result')

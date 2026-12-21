@@ -5,13 +5,35 @@ export function bindings({ fields, env, bytes, text, bodyBytes }) {
     const binding = env[name]
     fields.result = undefined
     switch (op) {
+      case 'object':
       case 'fetch': {
-        const init = { method: meta, headers, body: data.length ? data : undefined }
+        const [method, object] = op === 'object' ? JSON.parse(meta) : [meta]
+        const init = { method, headers, body: data.length ? data : undefined }
         headers = undefined
-        const res = await fetch(key, init)
+        const res = op === 'object'
+          ? await binding.get(binding.idFromName(object)).fetch(key, init)
+          : await fetch(key, init)
         fields.result_headers = [...res.headers].flat()
         fields.result = await bodyBytes(res)
         return res.status
+      }
+      case 'queue.send':
+        await binding.send(new TextDecoder().decode(data), { contentType: 'text' })
+        return 0
+      case 'storage.put':
+        await fields.storage.put(key, data.slice().buffer)
+        return 0
+      case 'storage.delete':
+        await fields.storage.delete(key)
+        return 0
+      case 'storage.get': {
+        const value = await fields.storage.get(key)
+        if (value === undefined) {
+          fields.result = 'Key not found'
+          return -404
+        }
+        fields.result = new Uint8Array(value)
+        return 0
       }
       case 'kv.put':
       case 'r2.put':

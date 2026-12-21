@@ -63,5 +63,7 @@ fn respond(res Response) {
 }
 
 pub fn serve(handler fn (Request) Response) {
-	respond(handler(request()))
+	if read('event') == 'fetch' {
+		respond(handler(request()))
+	}
 }
