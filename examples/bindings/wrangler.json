@@ -1,0 +1,13 @@
+{
+  "name": "workers-v-bindings",
+  "main": "dist/worker.mjs",
+  "compatibility_date": "2026-12-01",
+  "build": {
+    "command": "npm run build -- examples/bindings examples/bindings/dist",
+    "watch_dir": ["main.v", "../../workers", "../../runtime"]
+  },
+  "vars": { "ORIGIN": "http://127.0.0.1:9000" },
+  "kv_namespaces": [{ "binding": "CACHE", "id": "local-cache" }],
+  "r2_buckets": [{ "binding": "BUCKET", "bucket_name": "local-bucket" }],
+  "d1_databases": [{ "binding": "DB", "database_id": "local-db", "database_name": "items" }]
+}

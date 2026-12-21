@@ -1,0 +1,10 @@
+{
+  "name": "workers-v-http",
+  "main": "dist/worker.mjs",
+  "compatibility_date": "2026-12-01",
+  "build": {
+    "command": "npm run build -- examples/http examples/http/dist",
+    "watch_dir": ["main.v", "../../workers", "../../runtime"]
+  },
+  "vars": { "STAGE": "local" }
+}

@@ -3,7 +3,7 @@
   "main": "dist/worker.mjs",
   "compatibility_date": "2026-12-01",
   "build": {
-    "command": "node ../../scripts/build.mjs .",
+    "command": "npm run build -- examples/events examples/events/dist",
     "watch_dir": ["main.v", "../../workers", "../../runtime"]
   },
   "kv_namespaces": [{ "binding": "LOG", "id": "local-log" }],
