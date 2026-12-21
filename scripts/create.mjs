@@ -1,4 +1,4 @@
-import { cpSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { appendFileSync, cpSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { basename, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -19,8 +19,8 @@ const config = read('template/wrangler.json')
 config.name = pkg.name = lock.name = lock.packages[''].name = name
 const { dev, deploy, check } = pkg.scripts
 pkg.scripts = {
-  setup: 'sh vendor/workers-v/scripts/setup.sh',
-  build: 'node vendor/workers-v/scripts/build.mjs src',
+  setup: 'v install --local && sh workers/scripts/setup.sh',
+  build: 'node workers/scripts/build.mjs src',
   dev, check, deploy
 }
 
@@ -28,9 +28,9 @@ pkg.scripts = {
 mkdirSync(dest)
 cpSync(join(root, 'template'), dest, { recursive: true })
 cpSync(join(root, '.gitignore'), join(dest, '.gitignore'))
-for (const file of ['workers', 'runtime', 'scripts/build.mjs', 'scripts/setup.sh', 'LICENSE', 'v.mod', 'docs/api.md']) {
-  cpSync(join(root, file), join(dest, 'vendor/workers-v', file), { recursive: true })
-}
+appendFileSync(join(dest, '.gitignore'), '/workers/\n')
+const manifest = readFileSync(join(root, 'template/v.mod'), 'utf8')
+writeFileSync(join(dest, 'v.mod'), manifest.replace("'my_worker'", "'" + name.replaceAll('-', '_') + "'"))
 write('wrangler.json', config)
 write('package.json', pkg)
 write('package-lock.json', lock)

@@ -4,6 +4,6 @@
   "compatibility_date": "2026-12-01",
   "build": {
     "command": "npm run build",
-    "watch_dir": ["src", "vendor/workers-v/workers", "vendor/workers-v/runtime"]
+    "watch_dir": ["src", "workers/workers", "workers/runtime"]
   }
 }

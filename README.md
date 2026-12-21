@@ -16,11 +16,48 @@ fn main() {
 
 **Experimental.** The examples and tests use Wrangler's local runtime. See the [API guide](docs/api.md) for supported operations and limits, and the [design notes](docs/design.md) for the compiler comparison and measurements.
 
-## Run locally
+## Install with VPM
 
 Use macOS or Linux, Git, Node.js 24 with npm, and [V](https://github.com/vlang/v) on PATH. The tested V 0.5.3 revisions are `28583df` and `e8909ac`. CI pins the [compiler source](https://github.com/vlang/v/commit/28583df58613b7de7a5f7c0b46eea0259d504478) and its bootstrap snapshot.
 
-From this checkout, run the following commands.
+Install from the Git URL using [VPM](https://docs.vlang.io/package-management.html). The package name and import path are both `workers`. This package is distributed directly through GitHub.
+
+```sh
+v install --git https://github.com/james-yusuke/workers-v
+```
+
+### Create a Worker
+
+Run the installed generator from the parent of a new project directory.
+
+```sh
+node "${VMODULES:-$HOME/.vmodules}/workers/scripts/create.mjs" my-worker
+cd my-worker
+npm ci
+npm run setup
+npm run dev
+```
+
+The generator writes a `v.mod` dependency on the Git URL. Setup runs `v install --local` so each project can pin its own revision, then installs [Emscripten](https://emscripten.org/docs/getting_started/downloads.html) 7.0.5 under `.tools/`. If `emcc` and `em-config` are already on PATH, use `v install --local` in place of `npm run setup`. No separate Binaryen installation is needed.
+
+In another terminal, run `curl http://127.0.0.1:8787/`. It should print `Hello from V!`. Edit `src/main.v` to trigger a rebuild. Configure bindings in `wrangler.json` and put development secrets in the ignored `.dev.vars` file.
+
+### Use an existing V project
+
+Add the Git URL to the dependencies in your project's `v.mod`.
+
+```v
+Module {
+	name: 'my_worker'
+	dependencies: ['https://github.com/james-yusuke/workers-v']
+}
+```
+
+Run `v install --local` from the project root. Commit `v.mod` and `v.mod.lock` and ignore `/workers/`. Use `v install --local --frozen` in CI to reproduce the locked revision. You can now use `import workers` without manual compiler search paths.
+
+With Emscripten on PATH, run `node workers/scripts/build.mjs src` to build a Worker whose V entry point is under `src/`. Set Wrangler's `main` to `dist/worker.mjs` and its `build.command` to the same command. A global-only installation can run the build with `node "${VMODULES:-$HOME/.vmodules}/workers/scripts/build.mjs" src`. Native `v run` cannot supply the Workers host APIs.
+
+## Run this repository locally
 
 ```sh
 npm ci
@@ -28,21 +65,7 @@ npm run setup
 npm run dev
 ```
 
-Setup downloads [Emscripten](https://emscripten.org/docs/getting_started/downloads.html) 7.0.5 under `.tools/`. Skip it if `emcc` and `em-config` are already on PATH. No separate Binaryen installation is needed. The first build fills the SDK's cache.
-
-In another terminal, run `curl http://127.0.0.1:8787/`. It should print `Hello from V!`. Edit [examples/hello/main.v](examples/hello/main.v) while Wrangler is running to trigger a rebuild.
-
-## Create a Worker
-
-```sh
-npm run create -- ../my-worker
-cd ../my-worker
-npm ci
-npm run setup
-npm run dev
-```
-
-Use a new directory. The generator copies a versioned snapshot of the SDK into `vendor/workers-v/`. You can move the new project independently. It uses its own SDK installation unless you have Emscripten on PATH. Edit `src/main.v` and configure Cloudflare bindings in `wrangler.json`. Put development secrets in the ignored `.dev.vars` file.
+Here `npm run setup` installs only Emscripten. The examples use the SDK in this checkout. The first build fills the SDK's cache. Run `npm run create -- ../my-worker` to generate the same VPM-based project directly from this checkout.
 
 ## Examples
 
