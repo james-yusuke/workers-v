@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { copyFileSync, mkdirSync, readFileSync } from 'node:fs'
+import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { resolve } from 'node:path'
 
@@ -14,5 +14,20 @@ run('emcc', ['-Oz', '-flto', '-w',
   '-include', root + '/runtime/abi.h', '-Dmain=wv_main', '--no-entry', '-sEXPORTED_FUNCTIONS=_wv_main',
   '-sFILESYSTEM=0', '-sMALLOC=emmalloc', '-sALLOW_MEMORY_GROWTH=1', '-sINITIAL_HEAP=131072',
   '-sSTACK_SIZE=131072', '-sMAXIMUM_MEMORY=33554432', '-o', out + '/app.wasm', out + '/app.c'])
-copyFileSync(root + '/runtime/worker.mjs', out + '/worker.mjs')
-console.log('Worker built:', readFileSync(out + '/app.wasm').length, 'Wasm bytes')
+const path = out + '/app.wasm'
+const imports = WebAssembly.Module.imports(new WebAssembly.Module(readFileSync(path)))
+const asyncIO = imports.some(i => i.module === 'workers' && i.name === 'call')
+let entry = "import { createWorker } from './core.mjs'\n"
+if (asyncIO) {
+  const binaryen = execFileSync('em-config', ['BINARYEN_ROOT'], { encoding: 'utf8' }).trim()
+  run(resolve(binaryen, 'bin/wasm-opt'), [path, '--enable-bulk-memory',
+    '--enable-nontrapping-float-to-int', '--enable-sign-ext',
+    '--asyncify', '--pass-arg=asyncify-imports@workers.call', '-Oz',
+    '--strip-debug', '--strip-producers', '-o', path])
+  copyFileSync(root + '/runtime/bindings.mjs', out + '/bindings.mjs')
+  entry += "import { bindings } from './bindings.mjs'\n"
+}
+copyFileSync(root + '/runtime/core.mjs', out + '/core.mjs')
+entry += 'export default createWorker(' + (asyncIO ? 'bindings' : '') + ')\n'
+writeFileSync(out + '/worker.mjs', entry)
+console.log('Worker built:', readFileSync(path).length, 'Wasm bytes')

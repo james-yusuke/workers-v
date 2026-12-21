@@ -24,10 +24,11 @@ async function bodyBytes(message) {
   return bytes
 }
 
-function run(fields, env) {
+async function run(fields, env, bindings) {
   const headers = new Headers()
   const bytes = (ptr, len) => new Uint8Array(wasm.memory.buffer, ptr, len)
   const text = (ptr, len) => decoder.decode(bytes(ptr, len))
+  const io = bindings?.({ fields, env, bytes, text, bodyBytes })
   let result, pending
   const wasm = new WebAssembly.Instance(module, {
     workers: {
@@ -45,7 +46,11 @@ function run(fields, env) {
         return pending instanceof Uint8Array ? pending.length : -1
       },
       header(target, k, kl, v, vl) {
-        headers.set(text(k, kl), text(v, vl))
+        if (target) io.header(text(k, kl), text(v, vl))
+        else headers.set(text(k, kl), text(v, vl))
+      },
+      call(...args) {
+        return io.call(wasm, ...args)
       },
       respond(status, ptr, len) {
         const empty = fields.method === 'HEAD' || [204, 205, 304].includes(status)
@@ -85,11 +90,12 @@ function run(fields, env) {
     }
   }).exports
   wasm._initialize()
-  wasm.wv_main(0, 0)
+  if (io) await io.execute(wasm)
+  else wasm.wv_main(0, 0)
   return result
 }
 
-async function http(request, env) {
+async function http(request, env, bindings) {
   const url = new URL(request.url)
   let body
   try {
@@ -101,7 +107,9 @@ async function http(request, env) {
   return run({
     method: request.method, url: request.url, path: url.pathname, body,
     headers: [...request.headers].flat(), query: [...url.searchParams].flat()
-  }, env)
+  }, env, bindings)
 }
 
-export default { fetch: http }
+export function createWorker(bindings) {
+  return { fetch: (req, env) => http(req, env, bindings) }
+}
