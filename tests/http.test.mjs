@@ -20,6 +20,10 @@ test('HTTP, URL, headers, JSON and bindings', async t => {
   assert.deepEqual(await res.json(), {
     method: 'POST', url, first: 'a b', tags: 'a b,日,', header: 'abc', stage: 'local', secret: 'true'
   })
+  const wrong = await fetch(base + '/info', { headers: { 'X-Token': 'wrong' } })
+  assert.equal((await wrong.json()).secret, 'false')
+  // /echo and /info have equal length. V must compare the actual bytes.
+  assert.equal((await fetch(base + '/none')).status, 404)
   const post = (path, body) => fetch(base + path, { method: 'POST', body })
   const greeting = await post('/json', JSON.stringify({name: 'V "世界" 🌍'}))
   assert.deepEqual(await greeting.json(), {name: 'Hello, V "世界" 🌍!'})

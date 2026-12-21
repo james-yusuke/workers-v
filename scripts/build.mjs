@@ -26,7 +26,9 @@ function compile(tmp, wasm) {
   const c = join(tmp, 'app.c')
   run('v', ['-prod', '-gc', 'none', '-d', 'no_segfault_handler', '-d', 'no_backtrace',
     '-os', 'wasm32_emscripten', '-path', root + '|@vlib|@vmodules', '-o', c, app])
-  run('emcc', ['-Oz', '-flto', '-w', '-include', join(root, 'runtime/abi.h'),
+  // Some V runtimes treat the first 64 KiB as invalid pointers. Put literals
+  // above the stack, with no extra padding, and trap on stack underflow.
+  run('emcc', ['-Wl,--stack-first', '-Oz', '-flto', '-w', '-include', join(root, 'runtime/abi.h'),
     '-Dmain=wv_main', '--no-entry', '-sEXPORTED_FUNCTIONS=_wv_main',
     '-sFILESYSTEM=0', '-sMALLOC=emmalloc', '-sALLOW_MEMORY_GROWTH=1',
     '-sINITIAL_HEAP=65536', '-sSTACK_SIZE=131072', '-sMAXIMUM_MEMORY=33554432',

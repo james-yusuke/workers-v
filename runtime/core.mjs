@@ -40,7 +40,9 @@ async function run(fields, env, bindings) {
           return 0
         }
         const key = text(ptr, len)
-        const value = key.startsWith('env.') ? env[key.slice(4)] : fields[key]
+        const variable = key.startsWith('env.')
+        const value = variable ? env[key.slice(4)] : fields[key]
+        if (variable && typeof value !== 'string') return -1
         const item = Array.isArray(value) ? value[index] : value
         pending = typeof item === 'string' ? encoder.encode(item) : item
         return pending instanceof Uint8Array ? pending.length : -1

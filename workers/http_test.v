@@ -27,3 +27,10 @@ fn test_json_and_responses() {
 	assert text('ok').status == 200
 	assert status(418, 'teapot').body == 'teapot'
 }
+
+fn test_malformed_json() {
+	req := Request{ body: '{' }
+	if _ := req.json[Person]() {
+		assert false
+	}
+}

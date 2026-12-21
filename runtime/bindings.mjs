@@ -1,3 +1,5 @@
+const decoder = new TextDecoder('utf-8', { ignoreBOM: true })
+
 // Each event has its own stack, outstanding operation and result.
 export function bindings({ fields, env, bytes, text, bodyBytes }) {
   let headers, task, stack, code
@@ -18,7 +20,7 @@ export function bindings({ fields, env, bytes, text, bodyBytes }) {
         return res.status
       }
       case 'queue.send':
-        await binding.send(new TextDecoder().decode(data), { contentType: 'text' })
+        await binding.send(decoder.decode(data), { contentType: 'text' })
         return 0
       case 'storage.put':
         await fields.storage.put(key, data.slice().buffer)
@@ -55,7 +57,7 @@ export function bindings({ fields, env, bytes, text, bodyBytes }) {
       }
       case 'd1.run':
       case 'd1.all': {
-        const params = JSON.parse(new TextDecoder().decode(data))
+        const params = JSON.parse(decoder.decode(data))
         let stmt = binding.prepare(key)
         if (params.length) stmt = stmt.bind(...params)
         if (op === 'd1.run') return (await stmt.run()).meta.changes
@@ -72,6 +74,7 @@ export function bindings({ fields, env, bytes, text, bodyBytes }) {
       headers.set(name, value)
     },
     call(wasm, ptr, op, ol, name, nl, key, kl, data, dl, meta, ml) {
+      // On rewind, finish the original import without repeating its side effects.
       if (wasm.asyncify_get_state() === 2) {
         wasm.asyncify_stop_rewind()
         return code
@@ -89,7 +92,7 @@ export function bindings({ fields, env, bytes, text, bodyBytes }) {
         try {
           code = await task
         } catch (e) {
-          fields.result = e.message
+          fields.result = e.message ?? String(e)
           code = -1
         }
         wasm.asyncify_start_rewind(stack)
