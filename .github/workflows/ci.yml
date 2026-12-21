@@ -29,6 +29,7 @@ jobs:
           make -C .tools/v fresh_tcc
           make -C .tools/v local=1
           echo "$PWD/.tools/v" >> "$GITHUB_PATH"
+      - run: v fmt -verify workers/*.v bench/*.v examples/*/*.v template/src/*.v
       - run: npm ci
       - run: npm run setup
       - run: npm test

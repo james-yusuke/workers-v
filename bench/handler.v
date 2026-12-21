@@ -13,9 +13,11 @@ fn handle(req Request) Response {
 }
 
 fn serve(handler fn (Request) Response) {
-	println(handler(Request{ headers: {
-		'x-name': 'Hello from V!'
-	} }).body)
+	println(handler(Request{
+		headers: {
+			'x-name': 'Hello from V!'
+		}
+	}).body)
 }
 
 fn main() {

@@ -9,8 +9,10 @@ fn handler(req Request) string {
 }
 
 fn main() {
-	req := Request{ headers: {
-		'x-name': 'Hello from V!'
-	} }
+	req := Request{
+		headers: {
+			'x-name': 'Hello from V!'
+		}
+	}
 	println(handler(req))
 }
